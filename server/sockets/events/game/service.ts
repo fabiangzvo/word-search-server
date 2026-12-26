@@ -8,17 +8,35 @@ export class GameService {
 
   constructor() {}
 
-  public async addPlayer(gameId: string, user: string): Promise<IGameClient> {
+  public async addPlayer(
+    gameId: string,
+    user: string,
+  ): Promise<{ game: IGameClient; isNewPlayer: boolean }> {
     const data = await GameModel.findById(gameId, { users: true }).exec();
 
-    const color = this.randomNumbers.getRandomNumber(
-      data?.users.map(({ color }) => color) || []
+    if (!data) throw new Error("Game not found");
+
+    const alreadyJoined = data.users.some(
+      ({ user: userActive }) => userActive.toString() === user,
     );
 
-    if (
-      data?.users.some(({ user: userActive }) => userActive.toString() === user)
-    )
-      throw new Error("User already joined");
+    if (alreadyJoined) {
+      const existingGame = await GameModel.findById(gameId).populate(
+        "users.user",
+        "-password",
+      );
+
+      if (!existingGame) throw new Error("Game not found");
+
+      return {
+        game: existingGame.toJSON<IGameClient>({ flattenObjectIds: true }),
+        isNewPlayer: false,
+      };
+    }
+
+    const color = this.randomNumbers.getRandomNumber(
+      data.users.map(({ color }) => color),
+    );
 
     const game = await GameModel.findByIdAndUpdate(
       gameId,
@@ -30,23 +48,25 @@ export class GameService {
           },
         },
       },
-      { new: true }
+      { new: true },
     ).populate("users.user", "-password");
 
     if (!game) throw new Error("Game not found");
 
-    return game.toJSON<IGameClient>({ flattenObjectIds: true });
+    return {
+      game: game.toJSON<IGameClient>({ flattenObjectIds: true }),
+      isNewPlayer: true,
+    };
   }
 
   public async removePlayer(
     gameId: string,
-    userId: string
+    userId: string,
   ): Promise<IGameClient> {
     const data = await GameModel.findById(gameId, { startedAt: true }).exec();
 
-    if (data?.finishedAt) throw new Error("The game has already ended");
-
-    if (data?.startedAt) throw new Error("The game has already started");
+    if (data?.finishedAt || data?.startedAt)
+      throw new Error("The game has already ended");
 
     const game = await GameModel.findByIdAndUpdate(gameId, {
       $pull: { users: { user: userId } },
@@ -67,7 +87,7 @@ export class GameService {
     const game = await GameModel.findOneAndUpdate(
       { _id: gameId },
       { $addToSet: { responses: body } },
-      { new: true }
+      { new: true },
     )
       .populate("users.user", "-password")
       .populate("puzzle");
@@ -81,7 +101,7 @@ export class GameService {
     const game = await GameModel.findByIdAndUpdate(
       gameId,
       { startedAt: new Date() },
-      { new: true }
+      { new: true },
     );
 
     if (!game) throw new Error("Game not found");
@@ -93,7 +113,7 @@ export class GameService {
     const game = await GameModel.findByIdAndUpdate(
       gameId,
       { finishedAt: new Date() },
-      { new: true }
+      { new: true },
     );
 
     if (!game) throw new Error("Game not found");

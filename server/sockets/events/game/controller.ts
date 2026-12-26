@@ -39,7 +39,7 @@ export class GameController {
       if (!game) {
         this.logger.info(
           `User ${user} was not removed from game: ${gameId}`,
-          this.meta
+          this.meta,
         );
 
         return;
@@ -49,15 +49,15 @@ export class GameController {
       this.server.in(gameId).emit(
         "user-left",
         game.users.find(
-          ({ user: userData }) => userData._id.toString() === user
-        )
+          ({ user: userData }) => userData._id.toString() === user,
+        ),
       );
 
       this.logger.info(`User ${user} left room ${gameId}`, this.meta);
     } catch (e) {
       this.logger.error(
         `Error removing player with data: ${data}, error: ${e}`,
-        this.meta
+        this.meta,
       );
     }
   }
@@ -70,27 +70,33 @@ export class GameController {
         user: string;
       };
 
-      const game = await this.gameService.addPlayer(gameId, user);
+      const { game, isNewPlayer } = await this.gameService.addPlayer(
+        gameId,
+        user,
+      );
       if (!game) {
         this.logger.info(
           `User ${user} was not joined to game: ${gameId}`,
-          this.meta
+          this.meta,
         );
 
         return;
       }
 
       this.socket.join(gameId);
-      this.server.in(gameId).emit(
-        "user-joined",
-        game.users.find(({ user: userData }) => userData._id === user)
-      );
+
+      if (isNewPlayer) {
+        this.server.in(gameId).emit(
+          "user-joined",
+          game.users.find(({ user: userData }) => userData._id === user),
+        );
+      }
 
       this.logger.info(`User ${user} joined room ${gameId}`, this.meta);
     } catch (e) {
       this.logger.error(
         `Error adding player with data: ${data}, error: ${e}`,
-        this.meta
+        this.meta,
       );
     }
   }
@@ -109,14 +115,14 @@ export class GameController {
       if (!game) {
         this.logger.info(
           `Question ${responseInfo.question} was not added as found to game: ${responseInfo.gameId}`,
-          this.meta
+          this.meta,
         );
 
         return;
       }
 
       this.server.in(responseInfo.gameId).emit("found-word", responseInfo);
-
+      console.log(responseInfo);
       if (game.puzzle.questions.length === game.responses.length) {
         await this.gameService.finishGame(responseInfo.gameId);
         this.logger.info(`game over: ${responseInfo.gameId}`, this.meta);
@@ -129,7 +135,7 @@ export class GameController {
     } catch (e) {
       this.logger.error(
         `Error adding player with data: ${data}, error: ${e}`,
-        this.meta
+        this.meta,
       );
     }
   }
